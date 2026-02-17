@@ -1,0 +1,190 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+
+
+enum UserRole {
+  PATIENT
+  DOCTOR
+  ADMIN
+}
+
+enum SlotStatus {
+  AVAILABLE
+  RESERVED
+  COMPLETED
+  CANCELLED
+}
+
+enum ConsultationStatus {
+  BOOKED
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  phone     String?
+  role      UserRole
+
+  profile   Profile?
+  doctor    Doctor?
+
+  patientConsultations Consultation[] @relation("PatientConsultations")
+  doctorConsultations  Consultation[] @relation("DoctorConsultations")
+
+  auditLogs AuditLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Profile {
+  id          String  @id @default(uuid())
+  userId      String  @unique
+
+  address     String?
+  city        String?
+  state       String?
+  country     String?
+  pinCode     String?
+  image       String?
+  dateOfBirth DateTime?
+  gender      String?
+  bio         String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+
+model Doctor {
+  id                  String @id @default(uuid())
+  userId              String @unique
+
+  qualification       String
+  experienceYears     Int
+  specialization      String[]
+  hospitalAffiliation String?
+  consultationFee     Float
+  verificationStatus  VerificationStatus @default(PENDING)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  slots AvailabilitySlot[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+//
+// AVAILABILITY SLOTS
+//
+
+model AvailabilitySlot {
+  id         String @id @default(uuid())
+  doctorId   String
+
+  startingAt DateTime
+  endingAt   DateTime
+
+  status SlotStatus @default(AVAILABLE)
+
+  doctor Doctor @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  consultation Consultation?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([doctorId, startingAt])
+}
+
+model Consultation {
+  id        String @id @default(uuid())
+
+  patientId String
+  doctorId  String
+  slotId    String @unique
+
+  status ConsultationStatus @default(BOOKED)
+
+  notes            String?
+  symptoms         String?
+  consultationType String
+
+  patient User @relation("PatientConsultations", fields: [patientId], references: [id])
+  doctor  User @relation("DoctorConsultations", fields: [doctorId], references: [id])
+
+  slot AvailabilitySlot @relation(fields: [slotId], references: [id])
+
+  payment Payment?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([doctorId])
+  @@index([patientId])
+}
+
+model Payment {
+  id               String @id @default(uuid())
+  consultationId   String @unique
+
+  payerId          String
+  amount           Float
+  currency         String
+  gateway          String
+  gatewayPaymentId String?
+  status           PaymentStatus @default(PENDING)
+  paidAt           DateTime?
+
+  consultation Consultation @relation(fields: [consultationId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String
+  action     String
+  entityType String
+  entityId   String
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor User @relation(fields: [actorId], references: [id])
+
+  @@index([entityType, entityId])
+}
